@@ -1,0 +1,81 @@
+{
+  "name": "reproductor-iptv",
+  "productName": "Reproductor IPTV",
+  "version": "1.1.0",
+  "description": "Reproductor IPTV para Windows y Mac que guarda la lista en el equipo",
+  "author": "Reproductor IPTV",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "build:win": "electron-builder --win --publish never",
+    "build:mac": "electron-builder --mac --publish never",
+    "build": "electron-builder --win --mac --publish never"
+  },
+  "build": {
+    "appId": "local.reproductor.iptv",
+    "electronLanguages": [
+      "es",
+      "en-US"
+    ],
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!node_modules/**/*",
+      "node_modules/hls.js/package.json",
+      "node_modules/hls.js/LICENSE",
+      "node_modules/hls.js/dist/hls.min.js",
+      "node_modules/mpegts.js/package.json",
+      "node_modules/mpegts.js/LICENSE",
+      "node_modules/mpegts.js/dist/mpegts.js"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "ReproductorIPTV-Instalador-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "ReproductorIPTV-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "ReproductorIPTV-Mac-${arch}-${version}.${ext}"
+    }
+  },
+  "dependencies": {
+    "hls.js": "^1.7.5",
+    "mpegts.js": "^1.8.2"
+  },
+  "devDependencies": {
+    "electron": "^41.7.1",
+    "electron-builder": "^26.18.0"
+  }
+}

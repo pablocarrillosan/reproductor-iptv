@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline'; img-src http: https: data:; media-src blob: data: http: https:; connect-src http: https:; worker-src blob:">
+  <title>Reproductor IPTV</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="setup" class="setup" hidden>
+    <form id="setup-form" class="setup-form">
+      <h1 id="setup-title">Añade tu lista</h1>
+      <p>Pega el enlace M3U. Se descarga ahora y queda guardada en este equipo, así que la próxima vez se abrirá al momento.</p>
+      <label for="setup-url">Enlace de la lista</label>
+      <input id="setup-url" type="text" inputmode="url" placeholder="http://servidor.com/lista.m3u" autocomplete="off" spellcheck="false" required>
+      <p id="setup-status" class="setup-status" role="status"></p>
+      <div class="setup-actions">
+        <button id="setup-submit" class="primary" type="submit">Descargar lista</button>
+        <button id="setup-cancel" type="button" hidden>Cancelar</button>
+      </div>
+    </form>
+  </main>
+
+  <div id="player" class="player" hidden>
+    <aside class="guide">
+      <div class="filters">
+        <input id="search" type="search" placeholder="Buscar canal" aria-label="Buscar canal" spellcheck="false">
+        <select id="group" aria-label="Grupo"></select>
+      </div>
+      <div id="list" class="list" role="listbox" aria-label="Canales" tabindex="0">
+        <div id="rows" class="rows" role="presentation"></div>
+      </div>
+      <p id="empty" class="empty" hidden></p>
+      <footer class="source">
+        <p id="source-status" role="status"></p>
+        <div>
+          <button id="refresh" type="button">Actualizar lista</button>
+          <button id="change" type="button">Cambiar lista</button>
+        </div>
+      </footer>
+    </aside>
+
+    <section class="screen" aria-label="Reproducción">
+      <div id="stage" class="stage" tabindex="-1">
+        <video id="video" hidden></video>
+        <div id="notice" class="notice" role="status"></div>
+        <p id="c-title" class="title"></p>
+        <p id="c-toast" class="toast" role="status"></p>
+        <div id="c-menu" class="menu" hidden></div>
+        <div id="c-bar" class="bar" hidden>
+          <input id="c-seek" type="range" min="0" value="0" step="any" aria-label="Posición" hidden>
+          <div class="buttons">
+          <button id="c-prev" type="button" aria-label="Canal anterior (RePág)" title="Canal anterior (RePág)"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+          <button id="c-play" type="button" aria-label="Pausar (Espacio)" title="Pausar (Espacio)"><svg class="when-paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><svg class="when-playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+          <button id="c-next" type="button" aria-label="Canal siguiente (AvPág)" title="Canal siguiente (AvPág)"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+          <button id="c-mute" type="button" aria-label="Silenciar (M)" title="Silenciar (M)"><svg class="when-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zM14.5 8.2v7.6a4.2 4.2 0 0 0 0-7.6zM14.5 3.6v2.1a6.6 6.6 0 0 1 0 12.6v2.1a8.6 8.6 0 0 0 0-16.8z"/></svg><svg class="when-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zM14.6 9l1.4-1.4 2.5 2.5L21 7.6 22.4 9l-2.5 2.5 2.5 2.5-1.4 1.4-2.5-2.5-2.5 2.5-1.4-1.4 2.5-2.5z"/></svg></button>
+          <input id="c-volume" type="range" min="0" max="1" step="0.05" aria-label="Volumen">
+          <button id="c-live" type="button" class="live" hidden></button>
+          <span id="c-time" class="time"></span>
+          <span class="spacer"></span>
+          <button id="c-settings" type="button" aria-label="Imagen, audio y subtítulos" title="Imagen, audio y subtítulos" aria-expanded="false" aria-controls="c-menu"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9v2H4zM17 6h3v2h-3zM14 4h2v6h-2zM4 16h3v2H4zM11 16h9v2h-9zM8 14h2v6H8z"/></svg></button>
+          <button id="c-pip" type="button" aria-label="Ventana flotante" title="Ventana flotante"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM5 7v10h14V7zM11.5 11H18v5h-6.500z"/></svg></button>
+          <button id="c-full" type="button" aria-label="Pantalla completa (F)" title="Pantalla completa (F)"><svg class="when-window" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg><svg class="when-full" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div id="now" class="now" hidden>
+        <div class="now-text">
+          <h2 id="now-name"></h2>
+          <p id="now-group"></p>
+        </div>
+        <button id="favorite" type="button" aria-pressed="false"></button>
+        <button id="vlc" type="button">Abrir en VLC</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../node_modules/hls.js/dist/hls.min.js"></script>
+  <script src="../../node_modules/mpegts.js/dist/mpegts.js"></script>
+  <script src="stream.js"></script>
+  <script src="controls.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
