@@ -199,6 +199,24 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .toast.visible { opacity: 1; }
 .stage.idle .bar, .stage.idle .title { opacity: 0; pointer-events: none; }
 
+.info {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: rgb(5 9 22 / .85);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.info dt { color: var(--muted); }
+.info dd { margin: 0; }
+.stage:fullscreen .info { top: 88px; }
+
 .menu {
   position: absolute;
   right: 12px;
@@ -216,6 +234,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .menu fieldset + fieldset { margin-top: 12px; }
 .menu legend { padding: 0; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
 .menu label { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.menu .separate { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .menu input { width: 16px; height: 16px; margin: 0; accent-color: var(--signal); }
 
 @media (prefers-reduced-motion: reduce) { .bar, .title, .toast { transition: none; } }

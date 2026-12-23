@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, net, session } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createConverter } = require('./converter');
 const { createLibrary, UserError } = require('./library');
 
 const PAGE = path.join(__dirname, 'renderer', 'index.html');
@@ -54,6 +55,15 @@ function configureNetwork() {
     setHeader(headers, 'Access-Control-Allow-Origin', ['*']);
     callback({ responseHeaders: headers });
   });
+}
+
+function findFfmpeg() {
+  const windows = process.platform === 'win32';
+  const name = windows ? 'ffmpeg.exe' : 'ffmpeg';
+  return [
+    path.join(__dirname, '..', '..', 'ffmpeg', name), // Aplicación instalada
+    path.join(__dirname, '..', 'vendor', 'ffmpeg', `${windows ? 'win' : 'mac'}-${process.arch}`, name),
+  ].find((candidate) => fs.existsSync(candidate));
 }
 
 function findVlc() {
@@ -120,6 +130,13 @@ function registerActions() {
     if (referer) streamHeaders.Referer = referer;
   });
   handle('stream:vlc', openInVlc);
+
+  const converter = createConverter({ binary: findFfmpeg() });
+  handle('stream:convert', (source) => converter.open({
+    ...source,
+    userAgent: source.userAgent || session.defaultSession.getUserAgent(),
+  }));
+  app.on('will-quit', () => { converter.dispose(); });
 }
 
 if (!app.requestSingleInstanceLock()) {

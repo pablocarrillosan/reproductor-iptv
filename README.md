@@ -23,10 +23,13 @@ Los programas no están firmados, así que el sistema avisa la primera vez:
 ## Qué hace
 
 - Búsqueda, grupos y favoritos, también con listas de más de 100.000 canales.
-- Canales HLS y MPEG-TS, y películas en MP4 y otros formatos que admita Chromium.
+- Canales HLS y MPEG-TS, y películas en MP4, MKV y AVI.
+- Sonido Dolby (AC3 y E-AC3), DTS y MP2 en canales MPEG-TS y películas: se convierte al vuelo sin tocar la imagen.
 - Reconexión automática si se corta un canal.
+- Margen de carga de unos segundos en los directos MPEG-TS, para aguantar los baches de la conexión.
+- Panel con la resolución, los fotogramas, el códec, los bits por segundo y los cortes.
 - Selección de audio y subtítulos en los canales HLS que los ofrezcan.
-- Botón para abrir el canal en VLC, si está instalado, para formatos no admitidos como el audio AC3.
+- Botón para abrir el canal en VLC, si está instalado, para otros formatos no admitidos.
 
 ## Atajos
 
@@ -35,6 +38,7 @@ Los programas no están firmados, así que el sistema avisa la primera vez:
 | Pausar o seguir | Espacio o clic en el vídeo |
 | Pantalla completa | F o doble clic |
 | Silenciar | M |
+| Información del vídeo | I |
 | Volumen | Rueda del ratón, o ↑ ↓ en pantalla completa |
 | Avanzar o retroceder 10 segundos | → ← |
 | Cambiar de canal | RePág y AvPág |
@@ -56,3 +60,11 @@ npm run build
 ```
 
 `npm run build` genera los paquetes de Windows y Mac en `dist/` y necesita un Mac. Para uno solo, usa `npm run build:win` o `npm run build:mac`.
+
+## FFmpeg
+
+La aplicación incluye una versión mínima de [FFmpeg](https://ffmpeg.org) 9.1 como programa independiente, bajo la licencia [LGPL 2.1 o posterior](vendor/ffmpeg/COPYING.LGPLv2.1) y sin componentes GPL. FFmpeg no está modificado. Su código fuente está en https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz y se compila con [scripts/build-ffmpeg.sh](scripts/build-ffmpeg.sh), que contiene la configuración exacta:
+
+```bash
+ZIG=ruta/a/zig scripts/build-ffmpeg.sh carpeta-de-trabajo
+```

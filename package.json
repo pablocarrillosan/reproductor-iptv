@@ -1,7 +1,7 @@
 {
   "name": "reproductor-iptv",
   "productName": "Reproductor IPTV",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Reproductor IPTV para Windows y Mac que guarda la lista en el equipo",
   "author": "Reproductor IPTV",
   "private": true,
@@ -10,8 +10,9 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "build:win": "electron-builder --win --publish never",
-    "build:mac": "electron-builder --mac --publish never",
-    "build": "electron-builder --win --mac --publish never"
+    "build:mac": "electron-builder --mac --publish never && npm run clean:mac",
+    "build": "electron-builder --win --mac --publish never && npm run clean:mac",
+    "clean:mac": "rm -rf dist/mac dist/mac-arm64"
   },
   "build": {
     "appId": "local.reproductor.iptv",
@@ -44,6 +45,16 @@
             "x64"
           ]
         }
+      ],
+      "extraResources": [
+        {
+          "from": "vendor/ffmpeg/win-x64",
+          "to": "ffmpeg"
+        },
+        {
+          "from": "vendor/ffmpeg/COPYING.LGPLv2.1",
+          "to": "ffmpeg/COPYING.LGPLv2.1"
+        }
       ]
     },
     "nsis": {
@@ -67,7 +78,17 @@
       "category": "public.app-category.video",
       "identity": "-",
       "hardenedRuntime": false,
-      "artifactName": "ReproductorIPTV-Mac-${arch}-${version}.${ext}"
+      "artifactName": "ReproductorIPTV-Mac-${arch}-${version}.${ext}",
+      "extraResources": [
+        {
+          "from": "vendor/ffmpeg/mac-${arch}",
+          "to": "ffmpeg"
+        },
+        {
+          "from": "vendor/ffmpeg/COPYING.LGPLv2.1",
+          "to": "ffmpeg/COPYING.LGPLv2.1"
+        }
+      ]
     }
   },
   "dependencies": {

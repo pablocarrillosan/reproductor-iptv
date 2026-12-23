@@ -21,6 +21,28 @@ function formatTime(seconds) {
   return parts.map((part, index) => (index ? String(part).padStart(2, '0') : part)).join(':');
 }
 
+const CODECS = [
+  [/^(hvc1|hev1|hevc)/, 'HEVC (H.265)'],
+  [/^(avc[13]|h264)/, 'H.264'],
+  [/^mpeg4/, 'MPEG-4'],
+  [/^av01/, 'AV1'],
+  [/^vp0?9/, 'VP9'],
+  [/^(mp3|mp4a\.(69|6b|40\.34))/i, 'MP3'],
+  [/^mp4a/, 'AAC'],
+  [/^aac/, 'AAC'],
+  [/^(ac-3|ac3)/, 'Dolby AC3'],
+  [/^(ec-3|eac3)/, 'Dolby E-AC3'],
+  [/^dts/, 'DTS'],
+];
+
+function codecName(codec) {
+  if (!codec) return '';
+  const name = CODECS.find(([pattern]) => pattern.test(codec))?.[1] ?? codec;
+  return /^(hvc1|hev1)\.2\./.test(codec) ? `${name}, 10 bits` : name;
+}
+
+const decimal = (value) => value.toLocaleString('es', { maximumFractionDigits: 1 });
+
 function createControls({ stage, video, stream, store, onZap, onReplay }) {
   const get = (name) => document.getElementById(`c-${name}`);
   const [bar, seek, volume, live, menu] = ['bar', 'seek', 'volume', 'live', 'menu'].map(get);
@@ -32,6 +54,10 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
   let waitTimer = 0;
   let pausedAt = 0;
   let behindMs = 0;
+  let stalls = 0;
+  let stalled = false;
+  let infoTimer = 0;
+  let samples = [];
 
   /* ---------- Mostrar y ocultar ---------- */
 
@@ -56,11 +82,11 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
   /* ---------- Acciones ---------- */
 
   const isLive = () => stream.isLive();
-  const canSeek = () => state !== 'stopped' && !isLive() && Number.isFinite(video.duration) && video.duration > 0;
+  const canSeek = () => state !== 'stopped' && !isLive() && Number.isFinite(stream.duration()) && stream.duration() > 0;
 
   function togglePlay() {
     if (bar.hidden) return;
-    if (state === 'error' || state === 'stopped') onReplay();
+    if (['error', 'stopped', 'ended'].includes(state)) onReplay();
     else if (state === 'loading' || state === 'reconnecting') return;
     else if (video.paused) video.play().catch(() => {});
     else video.pause();
@@ -80,8 +106,9 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
 
   function seekBy(seconds) {
     if (!canSeek()) return;
-    video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + seconds));
-    toast(formatTime(video.currentTime));
+    stream.seek(Math.min(stream.duration() - 1, Math.max(0, stream.position() + seconds)));
+    toast(formatTime(stream.position()));
+    updateTime();
     wake();
   }
 
@@ -106,6 +133,58 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
     stream.goLive();
     video.play().catch(() => {});
     update();
+  }
+
+  /* ---------- Información del vídeo ---------- */
+
+  function updateInfo() {
+    const { totalVideoFrames: frames, droppedVideoFrames: dropped } = video.getVideoPlaybackQuality();
+    const bytes = video.webkitVideoDecodedByteCount;
+    // Tras un salto o una reconexión la medida anterior ya no sirve.
+    const previous = samples.at(-1);
+    if (previous && (video.currentTime < previous.time || video.currentTime > previous.time + 3 || bytes < previous.bytes)) samples = [];
+    samples.push({ frames, bytes, time: video.currentTime });
+    if (samples.length > 11) samples.shift();
+    const elapsed = video.currentTime - samples[0].time;
+    const fps = (frames - samples[0].frames) / elapsed;
+
+    const bitrate = ((bytes - samples[0].bytes) * 8) / elapsed;
+
+    const { videoCodec, audioCodec, convertedVideo, convertedAudio } = stream.info();
+    const { buffered } = video;
+    let ahead = 0;
+    for (let i = 0; i < buffered.length; i++) {
+      if (buffered.start(i) <= video.currentTime + 0.1) ahead = Math.max(0, buffered.end(i) - video.currentTime);
+    }
+    const playing = state === 'playing' && video.videoWidth;
+    const values = {
+      Resolución: playing && `${video.videoWidth} × ${video.videoHeight}`,
+      Fluidez: playing && elapsed > 0.5 && fps > 0 && fps < 150 && `${Math.round(fps)} imágenes por segundo`,
+      Vídeo: codecName(videoCodec) + (convertedVideo ? ', convertido' : ''),
+      Audio: convertedAudio ? [codecName(audioCodec), 'convertido a AAC'].filter(Boolean).join(', ') : codecName(audioCodec),
+      'Bits del vídeo': playing && elapsed > 0.5 && bitrate > 0 && `${decimal(bitrate / 1e6)} Mb/s`,
+      'Margen cargado': playing && `${decimal(ahead)} s`,
+      Cortes: playing && String(stalls),
+      'Imágenes perdidas': playing && `${dropped} de ${frames}`,
+    };
+    const rows = Object.entries(values).filter(([, value]) => value);
+    get('info').replaceChildren(...(rows.length ? rows : [['Sin datos todavía', '']]).flatMap(([name, value]) => {
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = name;
+      detail.textContent = value;
+      return [term, detail];
+    }));
+  }
+
+  function toggleInfo() {
+    const show = get('info').hidden;
+    get('info').hidden = !show;
+    clearInterval(infoTimer);
+    samples = [];
+    if (!show) return;
+    updateInfo();
+    infoTimer = setInterval(updateInfo, 1_000);
   }
 
   /* ---------- Menú ---------- */
@@ -142,6 +221,14 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
       const options = [{ id: -1, label: 'Desactivados' }, ...subtitles.list()];
       addGroup('Subtítulos', 'subtitles', options, subtitles.get(), subtitles.set);
     }
+    const row = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = !get('info').hidden;
+    check.addEventListener('change', toggleInfo);
+    row.className = 'separate';
+    row.append(check, 'Información del vídeo (I)');
+    menu.append(row);
     menu.hidden = false;
     get('settings').setAttribute('aria-expanded', 'true');
   }
@@ -172,11 +259,12 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
       get('time').textContent = '';
       return;
     }
-    seek.max = video.duration;
-    if (!dragging) seek.value = video.currentTime;
+    const duration = stream.duration();
+    seek.max = duration;
+    if (!dragging) seek.value = stream.position();
     const position = Number(seek.value);
-    const text = `${formatTime(position)} / ${formatTime(video.duration)}`;
-    fill(seek, position / video.duration);
+    const text = `${formatTime(position)} / ${formatTime(duration)}`;
+    fill(seek, position / duration);
     seek.setAttribute('aria-valuetext', text);
     get('time').textContent = text;
   }
@@ -232,7 +320,7 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
   });
   seek.addEventListener('change', () => {
     dragging = false;
-    if (canSeek()) video.currentTime = Number(seek.value);
+    if (canSeek()) stream.seek(Number(seek.value));
     wake();
   });
 
@@ -284,11 +372,18 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
   video.addEventListener('durationchange', update);
   video.addEventListener('volumechange', updateVolume);
   video.addEventListener('waiting', () => {
+    if (state === 'playing' && video.currentTime > 0 && !video.seeking && !video.paused && !stalled) {
+      stalled = true;
+      stalls++;
+    }
     clearTimeout(waitTimer);
     waitTimer = setTimeout(() => { if (state === 'playing') toast('Cargando…', 60_000); }, 600);
   });
-  for (const name of ['playing', 'emptied', 'pause']) {
+  for (const name of ['playing', 'emptied', 'pause', 'ratechange']) {
     video.addEventListener(name, () => {
+      // Con velocidad 0 se está recuperando margen: el corte aún no ha terminado.
+      if (video.playbackRate === 0 && !video.paused) return;
+      stalled = false;
       clearTimeout(waitTimer);
       if (get('toast').textContent === 'Cargando…') get('toast').classList.remove('visible');
     });
@@ -313,6 +408,7 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
     if (key === ' ' && !target.matches('button')) togglePlay();
     else if (/^f$/i.test(key)) toggleFullscreen();
     else if (/^m$/i.test(key)) toggleMute();
+    else if (/^i$/i.test(key)) toggleInfo();
     else if (key === 'ArrowLeft' && target !== volume) seekBy(-SEEK_SECONDS);
     else if (key === 'ArrowRight' && target !== volume) seekBy(SEEK_SECONDS);
     else if (key === 'ArrowUp' && full && target !== volume) setVolume(video.volume + 0.05);
@@ -324,6 +420,9 @@ function createControls({ stage, video, stream, store, onZap, onReplay }) {
   function setChannel(channel) {
     clearTimeout(clickTimer);
     dragging = false;
+    stalls = 0;
+    stalled = false;
+    samples = [];
     behindMs = 0;
     pausedAt = 0;
     closeMenu();

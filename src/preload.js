@@ -13,5 +13,6 @@ contextBridge.exposeInMainWorld('iptv', {
     ipcRenderer.on('playlist:progress', (_event, bytes) => listener(bytes));
   },
   setStreamHeaders: (channel) => call('stream:headers', channel),
+  convert: (source) => call('stream:convert', source),
   openInVlc: (channel) => call('stream:vlc', channel),
 });

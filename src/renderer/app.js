@@ -165,6 +165,7 @@ const ERRORS = {
   missing: 'El servidor ya no tiene este canal en ese enlace. Pulsa «Actualizar lista» y prueba otra vez.',
   network: 'El canal no responde. Puede estar caído o que la suscripción no permita más conexiones.',
   timeout: 'El canal tarda demasiado en responder. Prueba otra vez o elige otro.',
+  dolby: 'El sonido de este canal está en Dolby (AC3 o E-AC3) y el reproductor no lo admite. Prueba con «Abrir en VLC».',
   codec: 'Este canal usa un formato que el reproductor no admite. Prueba con «Abrir en VLC».',
   format: 'El servidor no ha enviado un vídeo que se pueda reproducir aquí. Pulsa «Actualizar lista» o prueba con «Abrir en VLC».',
   protocol: 'Este tipo de enlace solo se puede ver con «Abrir en VLC».',
@@ -174,7 +175,7 @@ function notify(text, isError = false) {
   setStatus($('notice'), text, isError);
 }
 
-const stream = createStream(video, (state, reason) => {
+const stream = createStream(video, iptv.convert, (state, reason) => {
   controls.setState(state);
   if (state === 'loading') notify('Conectando…');
   else if (state === 'reconnecting') notify('Se ha cortado. Reconectando…');
@@ -209,7 +210,7 @@ async function play(channel) {
   await iptv.setStreamHeaders({ userAgent: channel.userAgent, referer: channel.referer });
   if (playing !== channel) return;
   try {
-    stream.play(channel.url);
+    stream.play(channel);
   } catch {
     controls.setState('error');
     notify('El enlace de este canal no es válido.', true);
