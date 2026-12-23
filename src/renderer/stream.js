@@ -9,6 +9,16 @@ const NO_ENGINE = { close() {} };
 /* global Hls, mpegts */
 /* exported createStream */
 
+// Si el servidor no responde o rechaza el enlace, ningún otro motor lo va a
+// arreglar, y cada intento gasta una conexión de la suscripción.
+const SERVER_REASONS = ['network', 'denied', 'missing'];
+
+function reasonForStatus(status) {
+  if (status === 401 || status === 403) return 'denied';
+  if (status === 404 || status === 410) return 'missing';
+  return 'network';
+}
+
 function enginesFor(url) {
   const { protocol, pathname, search } = new URL(url);
   if (!/^https?:$/.test(protocol)) return [];
@@ -83,7 +93,7 @@ function createStream(video, onState) {
         attempt.retries++;
         onState('reconnecting');
         attempt.timer = setTimeout(() => start(attempt, url), RETRY_DELAY_MS);
-      } else if (!attempt.started && attempt.index + 1 < attempt.engines.length) {
+      } else if (!attempt.started && !SERVER_REASONS.includes(reason) && attempt.index + 1 < attempt.engines.length) {
         attempt.index++;
         start(attempt, url);
       } else {
@@ -111,7 +121,9 @@ function createStream(video, onState) {
         recovered = true;
         return hls.recoverMediaError();
       }
-      return fail(data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'codec');
+      if (data.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR) return fail('format');
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) return fail(reasonForStatus(data.response?.code));
+      return fail('codec');
     });
     hls.loadSource(url);
     hls.attachMedia(video);
@@ -138,8 +150,8 @@ function createStream(video, onState) {
       { type: 'mpegts', isLive: true, url },
       { autoCleanupSourceBuffer: true, enableWorker: false },
     );
-    player.on(mpegts.Events.ERROR, (type, detail) => {
-      if (type === mpegts.ErrorTypes.NETWORK_ERROR) fail('network');
+    player.on(mpegts.Events.ERROR, (type, detail, info) => {
+      if (type === mpegts.ErrorTypes.NETWORK_ERROR) fail(reasonForStatus(info?.code));
       else fail(detail === mpegts.ErrorDetails.MEDIA_FORMAT_UNSUPPORTED ? 'format' : 'codec');
     });
     // Un directo no termina: si el servidor cierra la conexión, es un corte.

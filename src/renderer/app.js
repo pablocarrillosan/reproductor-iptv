@@ -27,6 +27,9 @@ let cursor = 0;
 let playing = null;
 const favorites = new Set(store.get('favorites', []));
 
+// Los enlaces pueden cambiar al actualizar la lista; el grupo y el nombre, no.
+const keyOf = (channel) => `${channel.group}\n${channel.name}`;
+const isFavorite = (channel) => favorites.has(keyOf(channel));
 const fold = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const count = (n) => `${n.toLocaleString('es')} ${n === 1 ? 'canal' : 'canales'}`;
 
@@ -63,7 +66,10 @@ function usePlaylist(next) {
   playlist.channels.forEach((channel, index) => {
     channel.number = index + 1;
     channel.search = fold(channel.name);
+    // Hasta la versión 1.1.0 los favoritos se guardaban por enlace.
+    if (favorites.delete(channel.url)) favorites.add(keyOf(channel));
   });
+  store.set('favorites', [...favorites]);
 
   const select = $('group');
   const previous = select.value;
@@ -76,7 +82,7 @@ function usePlaylist(next) {
   select.value = previous;
   if (select.selectedIndex < 0) select.value = ALL;
 
-  if (playing) playing = playlist.channels.find((channel) => channel.url === playing.url) ?? playing;
+  if (playing) playing = playlist.channels.find((channel) => keyOf(channel) === keyOf(playing)) ?? playing;
   describeSource();
   applyFilters();
 }
@@ -85,7 +91,7 @@ function applyFilters() {
   const query = fold($('search').value.trim());
   const group = $('group').value;
   visible = playlist.channels.filter((channel) => {
-    if (group === FAVORITES && !favorites.has(channel.url)) return false;
+    if (group === FAVORITES && !isFavorite(channel)) return false;
     if (group.startsWith('group:') && channel.group !== group.slice(6)) return false;
     return !query || channel.search.includes(query);
   });
@@ -139,7 +145,7 @@ function createRow(channel, index) {
   }
   const name = cell('name', channel.name);
   name.title = channel.name;
-  row.append(cell('number', channel.number), logo, name, cell('star', favorites.has(channel.url) ? '★' : ''));
+  row.append(cell('number', channel.number), logo, name, cell('star', isFavorite(channel) ? '★' : ''));
   return row;
 }
 
@@ -155,10 +161,12 @@ function moveCursor(index) {
 /* ---------- Reproducción ---------- */
 
 const ERRORS = {
+  denied: 'El servidor ha rechazado este canal. Pulsa «Actualizar lista» y prueba otra vez: algunos enlaces dejan de valer al cambiar de red o con el tiempo. Si sigue igual, puede que la suscripción haya caducado o se esté usando en otro dispositivo.',
+  missing: 'El servidor ya no tiene este canal en ese enlace. Pulsa «Actualizar lista» y prueba otra vez.',
   network: 'El canal no responde. Puede estar caído o que la suscripción no permita más conexiones.',
   timeout: 'El canal tarda demasiado en responder. Prueba otra vez o elige otro.',
   codec: 'Este canal usa un formato que el reproductor no admite. Prueba con «Abrir en VLC».',
-  format: 'No se puede reproducir este canal aquí. Puede estar caído o usar un formato no admitido. Prueba con «Abrir en VLC».',
+  format: 'El servidor no ha enviado un vídeo que se pueda reproducir aquí. Pulsa «Actualizar lista» o prueba con «Abrir en VLC».',
   protocol: 'Este tipo de enlace solo se puede ver con «Abrir en VLC».',
 };
 
@@ -185,7 +193,7 @@ const controls = createControls({
 
 async function play(channel) {
   playing = channel;
-  store.set('last', channel.url);
+  store.set('last', keyOf(channel));
   cursor = Math.max(0, visible.indexOf(channel));
   $('now').hidden = false;
   $('now-name').textContent = channel.name;
@@ -217,7 +225,7 @@ function zap(step) {
 }
 
 function updateFavoriteButton() {
-  const active = favorites.has(playing.url);
+  const active = isFavorite(playing);
   $('favorite').textContent = active ? '★ En favoritos' : '☆ Añadir a favoritos';
   $('favorite').setAttribute('aria-pressed', String(active));
 }
@@ -296,7 +304,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 $('favorite').addEventListener('click', () => {
-  if (!favorites.delete(playing.url)) favorites.add(playing.url);
+  if (!favorites.delete(keyOf(playing))) favorites.add(keyOf(playing));
   store.set('favorites', [...favorites]);
   updateFavoriteButton();
   if ($('group').value === FAVORITES) applyFilters();
@@ -326,7 +334,8 @@ $('vlc').addEventListener('click', async () => {
   usePlaylist(saved);
   showPlayer();
   notify('Elige un canal para empezar.');
-  const last = saved.channels.find((channel) => channel.url === store.get('last', null));
+  const lastKey = store.get('last', null);
+  const last = saved.channels.find((channel) => keyOf(channel) === lastKey);
   if (last) {
     cursor = visible.indexOf(last);
     list.scrollTop = Math.max(0, cursor * ROW_HEIGHT - list.clientHeight / 2);

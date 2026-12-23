@@ -1,7 +1,7 @@
 {
   "name": "reproductor-iptv",
   "productName": "Reproductor IPTV",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Reproductor IPTV para Windows y Mac que guarda la lista en el equipo",
   "author": "Reproductor IPTV",
   "private": true,

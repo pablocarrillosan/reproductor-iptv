@@ -107,8 +107,10 @@ input::placeholder { color: var(--muted); opacity: 1; }
   text-align: center;
   color: var(--muted);
   font-size: 16px;
+  text-wrap: balance;
   pointer-events: none;
 }
+.notice.error { padding: 32px max(32px, calc(50% - 320px)); }
 .notice:empty { display: none; }
 .notice.error { color: var(--text); background: #000; }
 
